@@ -204,6 +204,7 @@ test('level picker markup loads progress before the game and exposes accessible 
 test('browser entry does not shadow the saved progress object', () => {
   const source = fs.readFileSync(path.join(__dirname, '../dist/game.js'), 'utf8');
   assert.doesNotMatch(source, /const progress = `第/);
+  assert.match(source, /startTap\(event, performance\.now\(\)\)[\s\S]{0,120}setPointerCapture\(event\.pointerId\)/);
 });
 
 test('moving blue projectiles prevent the ten-second watchdog from advancing', () => {

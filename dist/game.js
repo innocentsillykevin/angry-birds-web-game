@@ -250,7 +250,7 @@
   canvas.addEventListener('pointerdown', event => {
     if (event.pointerType === 'mouse' && event.button !== 0) return;
     if (game.phase === 'flying') {
-      pointers.startTap(event, performance.now());
+      if (pointers.startTap(event, performance.now())) canvas.setPointerCapture(event.pointerId);
       return;
     }
     if (game.phase !== 'ready') return;
@@ -265,8 +265,11 @@
     if (dragging && pointers.ownsDrag(event.pointerId)) { const p = position(event); game.aim(p.x, p.y); }
   });
   canvas.addEventListener('pointerup', event => {
-    if (pointers.finishTap(event, performance.now())) {
-      if (game.activateAbility()) beep(720, .16);
+    const ownedTap = pointers.ownsTap(event.pointerId);
+    const shortTap = pointers.finishTap(event, performance.now());
+    if (ownedTap) {
+      if (canvas.hasPointerCapture(event.pointerId)) canvas.releasePointerCapture(event.pointerId);
+      if (shortTap && game.activateAbility()) beep(720, .16);
       return;
     }
     if (!dragging || !pointers.ownsDrag(event.pointerId)) return;

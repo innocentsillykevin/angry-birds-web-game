@@ -21,6 +21,7 @@
       this.tap = { id: event.pointerId, x: event.clientX, y: event.clientY, started: now, moved: false };
       return true;
     }
+    ownsTap(pointerId) { return Boolean(this.tap && this.tap.id === pointerId); }
     moveTap(event) {
       if (!this.tap || this.tap.id !== event.pointerId) return;
       if (Math.hypot(event.clientX - this.tap.x, event.clientY - this.tap.y) > 10) this.tap.moved = true;
