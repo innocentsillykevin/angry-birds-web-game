@@ -4,11 +4,14 @@
   const canvas = document.getElementById('game');
   const ctx = canvas.getContext('2d');
   const $ = id => document.getElementById(id);
-  if (!window.Matter || !window.BirdGame) { $('status').textContent = '游戏文件没有加载完整，请保留 vendor 文件夹后重新打开。'; return; }
+  if (!window.Matter || !window.BirdGame || !window.BirdProgress) { $('status').textContent = '游戏文件没有加载完整，请保留 dist 文件夹中的全部文件。'; return; }
   const { Game, CONFIG: C, LEVELS, BIRD_TYPES, MATERIALS } = BirdGame;
+  const { createProgress, loadProgress, saveProgress, resetProgress, recordWin } = BirdProgress;
+  const loaded = loadProgress(window.localStorage);
+  let progress = loaded.progress, storageAvailable = loaded.available, storageWarningShown = false;
   const game = new Game(Matter);
   let dragging = false, abilityTap = null, sound = false, audio, shownResult = false, last = 0, accumulator = 0;
-  let lastScore = 0, lastPhase = 'ready', lastEffectTime = 0;
+  let lastScore = 0, lastPhase = 'ready', lastEffectTime = 0, previousFocus = null;
   const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   const sky = document.createElement('canvas'); sky.width = C.width; sky.height = C.height;
   const s = sky.getContext('2d');
@@ -156,6 +159,32 @@
       o.connect(gain); gain.connect(audio.destination); o.start(); o.stop(audio.currentTime + duration);
     } catch { sound = false; $('sound').textContent = '声音：关'; $('sound').setAttribute('aria-pressed', 'false'); }
   }
+  function starsText(stars) { return `${'★'.repeat(stars)}${'☆'.repeat(3 - stars)}`; }
+  function renderLevelGrid() {
+    $('level-grid').innerHTML = LEVELS.map((level, index) => {
+      const unlocked = index <= progress.unlockedLevel;
+      const best = progress.best[level.id] || { score: 0, stars: 0 };
+      return `<button class="level-card${unlocked ? '' : ' locked'}" type="button" data-level="${index}" ${unlocked ? '' : 'disabled'} aria-label="第 ${index + 1} 关，${level.name}${unlocked ? `，${best.stars} 星，最高 ${best.score} 分` : '，尚未解锁'}">
+        <span class="level-number">${String(index + 1).padStart(2, '0')}</span><strong>${level.name}</strong>
+        <span class="level-stars" aria-hidden="true">${unlocked ? starsText(best.stars) : '🔒'}</span><small>${best.score ? `最高 ${best.score.toLocaleString('zh-CN')} 分` : unlocked ? '等待挑战' : '通过上一关解锁'}</small>
+      </button>`;
+    }).join('');
+  }
+  function showLevelSelect() {
+    previousFocus = document.activeElement; renderLevelGrid(); $('level-select').hidden = false;
+    const first = $('level-grid').querySelector('button:not(:disabled)'); if (first) first.focus({ preventScroll: true });
+  }
+  function hideLevelSelect() {
+    $('level-select').hidden = true;
+    (previousFocus && document.contains(previousFocus) ? previousFocus : canvas).focus({ preventScroll: true });
+  }
+  function persistProgress() {
+    if (!saveProgress(progress, window.localStorage)) storageAvailable = false;
+    if (!storageAvailable && !storageWarningShown) {
+      storageWarningShown = true;
+      $('status').textContent = '浏览器阻止了进度保存；本次仍可正常游玩，但刷新后进度会消失。';
+    }
+  }
   function updateUI() {
     const progress = `第 ${game.levelIndex + 1} / ${LEVELS.length} 关`;
     $('level-progress').textContent = progress;
@@ -187,12 +216,14 @@
       dragging = false; shownResult = true;
       const won = game.phase === 'won';
       const complete = won && !game.hasNextLevel;
-      $('result-stars').textContent = won ? '★ ★ ★' : '再试一次';
+      const stars = game.calculateStars();
+      if (won) { progress = recordWin(progress, { levelIndex: game.levelIndex, levelId: game.level.id, score: game.score, stars, totalLevels: LEVELS.length }); persistProgress(); }
+      $('result-stars').textContent = won ? starsText(stars) : '再试一次';
       $('result-title').textContent = complete ? '恭喜，全部通关！' : won ? `第 ${game.levelIndex + 1} 关通过！` : '就差一点点！';
       const points = `本关 ${game.score.toLocaleString('zh-CN')} 分`;
-      $('result-description').textContent = complete ? `${points}。三个关卡全部完成，弹弓高手就是你！` : won ? `${points}，剩余小鸟奖励已计入。下一关：${LEVELS[game.levelIndex + 1].name}。` : `${points}。往左后方拉，试试不同的高度。`;
-      $('play-again').textContent = complete ? '从第一关再玩' : won ? '下一关 →' : '重试本关';
-      $('status').textContent = complete ? '三个关卡全部通关！可以从第一关重新挑战。' : won ? '过关啦！点击“下一关”继续挑战。' : '这一关结束了，点击“重试本关”再挑战。';
+      $('result-description').textContent = complete ? `${points}。九个关卡全部完成，所有关卡都可以重新挑战！` : won ? `${points}，获得 ${stars} 星。下一关：${LEVELS[game.levelIndex + 1].name}。` : `${points}。往左后方拉，试试不同的高度。`;
+      $('play-again').textContent = complete ? '查看全部关卡' : won ? '下一关 →' : '重试本关';
+      $('status').textContent = complete ? '九关全部通关！可以从关卡选择中刷新最高分。' : won ? `过关啦，获得 ${stars} 星！` : '这一关结束了，点击“重试本关”再挑战。';
       $('result').hidden = false; $('play-again').focus({ preventScroll: true });
       if (won) beep(880, .4);
     }
@@ -201,13 +232,13 @@
     dragging = false; shownResult = false; lastScore = 0; lastPhase = 'ready';
     last = 0; accumulator = 0;
     $('result').hidden = true;
-    $('status').textContent = `第 ${game.levelIndex + 1} 关：${game.totalShots} 只小鸟，击中全部 ${game.targetCount} 个绿团子就能过关。`;
+    $('status').textContent = `第 ${game.levelIndex + 1} 关：${game.level.tutorial}`;
     canvas.focus({ preventScroll: true }); updateUI(); render();
   }
   function restart() { game.reset(); prepareLevel(); }
   function continueGame() {
     if (game.phase === 'won') {
-      if (!game.nextLevel()) game.restartCampaign();
+      if (!game.nextLevel()) { $('result').hidden = true; showLevelSelect(); return; }
     } else if (game.phase === 'lost') game.reset();
     else return;
     prepareLevel();
@@ -257,14 +288,29 @@
     game.aim(p.x + delta[0], p.y + delta[1]); $('aim-hint').style.opacity = '0';
   });
   $('restart').addEventListener('click', restart); $('play-again').addEventListener('click', continueGame);
+  $('choose-level').addEventListener('click', showLevelSelect);
+  $('close-level-select').addEventListener('click', hideLevelSelect);
+  $('level-grid').addEventListener('click', event => {
+    const button = event.target.closest('[data-level]'); if (!button || button.disabled) return;
+    const index = Number(button.dataset.level); if (index > progress.unlockedLevel || !game.loadLevel(index)) return;
+    hideLevelSelect(); prepareLevel();
+  });
+  $('reset-progress').addEventListener('click', () => {
+    if (!window.confirm('确定要清除所有解锁关卡、最高分和星级吗？')) return;
+    progress = createProgress(); storageAvailable = resetProgress(window.localStorage); game.loadLevel(0);
+    renderLevelGrid(); prepareLevel();
+    $('status').textContent = storageAvailable ? '进度已重置，现在从第一关重新开始。' : '进度已在本次游戏中重置，但浏览器存储不可用。';
+  });
   $('sound').addEventListener('click', () => { sound = !sound; $('sound').textContent = `声音：${sound ? '开' : '关'}`; $('sound').setAttribute('aria-pressed', String(sound)); if (sound) beep(600); });
   $('help').addEventListener('click', () => { const open = $('instructions').hidden; $('instructions').hidden = !open; $('help').setAttribute('aria-expanded', String(open)); });
+  document.addEventListener('keydown', event => { if (event.key === 'Escape' && !$('level-select').hidden) { event.preventDefault(); hideLevelSelect(); } });
   document.addEventListener('visibilitychange', () => { last = 0; accumulator = 0; cancel(); });
   function frame(timestamp) {
+    if (!$('level-select').hidden) { last = timestamp; render(); updateUI(); requestAnimationFrame(frame); return; }
     if (!last) last = timestamp;
     accumulator += Math.min(timestamp - last, 50); last = timestamp;
     while (accumulator >= 1000 / 60) { game.step(1000 / 60); accumulator -= 1000 / 60; }
     render(); updateUI(); requestAnimationFrame(frame);
   }
-  updateUI(); render(); requestAnimationFrame(frame);
+  prepareLevel(); showLevelSelect(); requestAnimationFrame(frame);
 })();

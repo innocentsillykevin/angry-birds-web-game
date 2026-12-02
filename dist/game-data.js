@@ -53,6 +53,24 @@
       solution: [[150,380,30],[140,450,15]],
       objects: [block(750,515,24,110,'stone'),block(840,515,18,110,'glass'),block(930,515,22,110),block(1040,515,24,110,'stone'),block(795,452,120,18),block(985,452,150,18,'stone'),block(840,397,18,90,'glass'),block(965,397,20,90),block(902,344,190,18),tnt(885,535)],
       targets: [[795,545],[985,545],[795,418],[985,418],[902,310]]
+    },
+    {
+      id: 'woodland-07', name: '双塔抉择', tutorial: '观察两座塔，选择先攻击哪一侧。', birds: ['blue', 'yellow', 'red', 'blue', 'red'],
+      solution: [[135,420,45],[135,340,10]],
+      objects: [block(735,510,22,120,'stone'),block(860,510,18,120,'glass'),block(790,442,150,18),block(955,510,20,120),block(1080,510,22,120,'stone'),block(1018,442,150,18),block(790,390,18,85,'glass'),block(1018,390,20,85),block(904,340,290,18),tnt(790,535),tnt(1018,535)],
+      targets: [[750,545],[835,545],[975,545],[1060,545],[904,306]]
+    },
+    {
+      id: 'woodland-08', name: '连锁反应', tutorial: '相邻 TNT 可以互相引爆。', birds: ['yellow', 'blue', 'red', 'yellow', 'blue'],
+      solution: [[135,350,10]],
+      objects: [block(760,515,24,110,'stone'),block(850,515,18,110,'glass'),block(1020,515,24,110,'stone'),block(805,452,120,18),block(975,452,155,18,'stone'),block(850,397,18,90,'glass'),block(965,397,20,90),block(908,344,190,18,'glass'),tnt(895,535),tnt(965,535)],
+      targets: [[805,545],[865,545],[995,545],[805,418],[965,310]]
+    },
+    {
+      id: 'woodland-09', name: '森林终极堡垒', tutorial: '组合三种小鸟，完成最后挑战。', birds: ['red', 'yellow', 'blue', 'red', 'yellow', 'blue'],
+      solution: [[185,480]],
+      objects: [block(710,510,24,120,'stone'),block(820,510,18,120,'glass'),block(930,510,22,120),block(1050,510,24,120,'stone'),block(765,442,145,18),block(875,442,145,18,'stone'),block(990,442,150,18),block(820,385,18,95,'glass'),block(930,385,20,95),block(875,328,250,20,'stone'),tnt(780,535),tnt(900,535),tnt(1020,535)],
+      targets: [[735,545],[825,545],[875,545],[945,545],[1035,545],[875,292]]
     }
   ];
 

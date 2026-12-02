@@ -4,7 +4,7 @@
 
   const data = typeof module !== 'undefined' && module.exports ? require('./game-data.js') : root.BirdGameData;
   const { BIRD_TYPES, MATERIALS, LEVELS } = data;
-  const CONFIG = { birds: 3, gravity: 1, power: 0.19, minDrag: 28, maxDrag: 88, anchor: { x: 228, y: 405 }, width: 1200, height: 660, ground: 570 };
+  const CONFIG = { gravity: 1, power: 0.19, minDrag: 28, maxDrag: 88, anchor: { x: 228, y: 405 }, width: 1200, height: 660, ground: 570 };
 
   class Game {
     constructor(Matter, options = {}) {
@@ -27,6 +27,12 @@
       this.levelIndex++; this.reset(); return true;
     }
     restartCampaign() { this.levelIndex = 0; this.reset(); }
+    calculateStars() {
+      if (this.phase !== 'won') return 0;
+      if (this.shots >= 2) return 3;
+      if (this.shots >= 1) return 2;
+      return 1;
+    }
     reset() {
       const M = this.M;
       if (this.engine) { M.Events.off(this.engine); M.Engine.clear(this.engine); }

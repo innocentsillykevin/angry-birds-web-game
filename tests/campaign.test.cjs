@@ -137,3 +137,81 @@ test('phase two levels stay stable and their deterministic solutions win', () =>
     assert.ok(game.targets.every(target => target.position.y < CONFIG.height + 60));
   }
 });
+
+test('phase three completes the nine-level campaign data', () => {
+  const data = require('../dist/game-data.js');
+  assert.equal(data.LEVELS.length, 9);
+  assert.deepEqual(data.LEVELS[6].birds, ['blue', 'yellow', 'red', 'blue', 'red']);
+  assert.deepEqual(data.LEVELS[7].birds, ['yellow', 'blue', 'red', 'yellow', 'blue']);
+  assert.deepEqual(data.LEVELS[8].birds, ['red', 'yellow', 'blue', 'red', 'yellow', 'blue']);
+  assert.deepEqual(data.LEVELS.slice(6).map(level => level.targets.length), [5, 5, 6]);
+  assert.deepEqual(data.LEVELS.slice(6).map(level => level.objects.filter(object => object.material === 'tnt').length), [2, 2, 3]);
+  assert.equal(new Set(data.LEVELS.map(level => level.id)).size, 9);
+});
+
+test('progress unlocks forward and keeps only better score and stars', () => {
+  const { createProgress, recordWin } = require('../dist/progress.js');
+  let progress = createProgress();
+  progress = recordWin(progress, { levelIndex: 0, levelId: 'woodland-01', score: 3200, stars: 2, totalLevels: 9 });
+  assert.equal(progress.unlockedLevel, 1);
+  assert.deepEqual(progress.best['woodland-01'], { score: 3200, stars: 2 });
+  progress = recordWin(progress, { levelIndex: 0, levelId: 'woodland-01', score: 2500, stars: 1, totalLevels: 9 });
+  assert.deepEqual(progress.best['woodland-01'], { score: 3200, stars: 2 });
+  progress = recordWin(progress, { levelIndex: 0, levelId: 'woodland-01', score: 4100, stars: 3, totalLevels: 9 });
+  assert.deepEqual(progress.best['woodland-01'], { score: 4100, stars: 3 });
+  assert.equal(progress.unlockedLevel, 1);
+});
+
+test('progress recovers from corrupt data and storage failures', () => {
+  const { STORAGE_KEY, createProgress, loadProgress, saveProgress, resetProgress } = require('../dist/progress.js');
+  const values = new Map([[STORAGE_KEY, '{broken']]);
+  const storage = { getItem: key => values.get(key) ?? null, setItem: (key, value) => values.set(key, value), removeItem: key => values.delete(key) };
+  assert.deepEqual(loadProgress(storage), { progress: createProgress(), available: true });
+  const progress = { version: 1, unlockedLevel: 4, best: { 'woodland-01': { score: 100, stars: 1 } } };
+  assert.equal(saveProgress(progress, storage), true);
+  assert.deepEqual(loadProgress(storage), { progress, available: true });
+  assert.equal(resetProgress(storage), true);
+  assert.equal(values.has(STORAGE_KEY), false);
+  const broken = { getItem() { throw new Error('blocked'); }, setItem() { throw new Error('blocked'); }, removeItem() { throw new Error('blocked'); } };
+  assert.deepEqual(loadProgress(broken), { progress: createProgress(), available: false });
+  assert.equal(saveProgress(progress, broken), false);
+  assert.equal(resetProgress(broken), false);
+});
+
+test('winning calculates one to three stars from unused birds', () => {
+  const { Game } = require('../dist/game-core.js');
+  const game = new Game(Matter);
+  game.phase = 'won';
+  game.shots = 0; assert.equal(game.calculateStars(), 1);
+  game.shots = 1; assert.equal(game.calculateStars(), 2);
+  game.shots = 2; assert.equal(game.calculateStars(), 3);
+  game.phase = 'lost'; assert.equal(game.calculateStars(), 0);
+});
+
+test('level picker markup loads progress before the game and exposes accessible controls', () => {
+  const html = fs.readFileSync(path.join(__dirname, '../dist/index.html'), 'utf8');
+  assert.ok(html.indexOf('progress.js') < html.indexOf('game-core.js'));
+  assert.match(html, /id="level-select"/);
+  assert.match(html, /id="level-grid"/);
+  assert.match(html, /id="choose-level"/);
+  assert.match(html, /id="reset-progress"/);
+  assert.match(html, /aria-live="polite"/);
+});
+
+test('all nine levels stay stable for five seconds and have a real winning solution', () => {
+  const { Game, LEVELS } = require('../dist/game-core.js');
+  for (let levelIndex = 0; levelIndex < LEVELS.length; levelIndex++) {
+    const game = new Game(Matter, { levelIndex });
+    for (let frame = 0; frame < 300; frame++) game.step(1000 / 60);
+    assert.equal(game.targets.length, game.targetCount, `level ${levelIndex + 1} moved or lost targets before launch`);
+    assert.ok(LEVELS[levelIndex].solution.length > 0, `level ${levelIndex + 1} needs a deterministic solution`);
+    for (const [x, y, abilityFrame = -1] of LEVELS[levelIndex].solution) {
+      game.aim(x, y); assert.equal(game.launch(), true);
+      for (let frame = 0; frame < 720 && game.phase === 'flying'; frame++) {
+        if (frame === abilityFrame) game.activateAbility();
+        game.step(1000 / 60);
+      }
+    }
+    assert.equal(game.phase, 'won', `level ${levelIndex + 1} solution must win`);
+  }
+});
