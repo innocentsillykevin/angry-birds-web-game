@@ -16,21 +16,43 @@
   };
 
   const block = (x, y, w, h, material = 'wood') => ({ type: 'block', x, y, w, h, material });
+  const tnt = (x, y) => ({ type: 'tnt', x, y, w: 42, h: 42, material: 'tnt' });
   const LEVELS = [
     {
       id: 'woodland-01', name: '林间小木塔', tutorial: '按住小鸟向左后方拉，松手发射。', birds: ['red', 'red', 'red'],
+      solution: [[140,450],[140,470],[140,370]],
       objects: [block(810,514,20,110),block(910,514,20,110),block(955,514,20,110),block(1055,514,20,110),block(860,452,140,18),block(1005,452,140,18),block(875,413,18,60),block(990,413,18,60),block(932,374,155,18)],
       targets: [[860,545],[1005,545],[932,340]]
     },
     {
       id: 'woodland-02', name: '长梁突破', tutorial: '黄鸟飞行时点击画面或按空格，可以加速一次。', birds: ['yellow', 'red', 'red'],
+      solution: [[140,370,30]],
       objects: [block(785,514,20,110),block(895,514,20,110),block(965,514,20,110),block(1075,514,20,110),block(840,452,150,18),block(1020,452,150,18),block(930,400,250,18)],
       targets: [[840,545],[1020,545],[930,366]]
     },
     {
       id: 'woodland-03', name: '玻璃前墙', tutorial: '玻璃很脆，先用黄鸟击穿前墙。', birds: ['yellow', 'red', 'yellow', 'red'],
+      solution: [[190,420,45],[140,470]],
       objects: [block(770,514,18,110,'glass'),block(850,514,20,110),block(950,514,18,110,'glass'),block(1030,514,20,110),block(810,452,115,18,'glass'),block(990,452,125,18),block(850,398,18,90,'glass'),block(950,398,20,90),block(900,344,160,18,'glass')],
       targets: [[810,545],[990,545],[900,418],[900,310]]
+    },
+    {
+      id: 'woodland-04', name: '石基木塔', tutorial: '石头很坚固，红鸟更适合撼动石基。', birds: ['red', 'yellow', 'red', 'red'],
+      solution: [[160,440],[150,430,45]],
+      objects: [block(770,520,38,90,'stone'),block(890,520,38,90,'stone'),block(1010,520,38,90,'stone'),block(830,466,145,18),block(950,466,145,18),block(830,414,20,85),block(950,414,20,85),block(890,365,180,20)],
+      targets: [[830,545],[950,545],[830,436],[950,330]]
+    },
+    {
+      id: 'woodland-05', name: '蓝鸟冰室', tutorial: '蓝鸟飞行时轻点画面，分裂成三只小鸟。', birds: ['blue', 'yellow', 'red', 'blue'],
+      solution: [[140,440,15]],
+      objects: [block(760,515,18,110,'glass'),block(850,515,18,110,'glass'),block(940,515,18,110,'glass'),block(1030,515,18,110,'glass'),block(805,452,120,18,'glass'),block(985,452,120,18,'glass'),block(850,397,22,90,'stone'),block(940,397,22,90,'stone'),block(895,342,210,22,'stone')],
+      targets: [[805,545],[985,545],[805,418],[985,418]]
+    },
+    {
+      id: 'woodland-06', name: '火药碉堡', tutorial: '击中 TNT 会产生范围爆炸。', birds: ['yellow', 'blue', 'red', 'yellow', 'red'],
+      solution: [[150,380,30],[140,450,15]],
+      objects: [block(750,515,24,110,'stone'),block(840,515,18,110,'glass'),block(930,515,22,110),block(1040,515,24,110,'stone'),block(795,452,120,18),block(985,452,150,18,'stone'),block(840,397,18,90,'glass'),block(965,397,20,90),block(902,344,190,18),tnt(885,535)],
+      targets: [[795,545],[985,545],[795,418],[985,418],[902,310]]
     }
   ];
 

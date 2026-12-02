@@ -36,7 +36,7 @@
       this.targetCount = this.level.targets.length;
       this.phase = 'ready'; this.shots = this.totalShots; this.score = 0;
       this.time = 0; this.flightTime = 0; this.quiet = 0; this.abilityUsed = false;
-      this.effects = []; this.trail = []; this.pending = new Set(); this.destroyed = new Set();
+      this.effects = []; this.trail = []; this.pending = new Set(); this.destroyed = new Set(); this.exploded = new Set();
       this.blocks = []; this.targets = []; this.birds = []; this.activeBirds = [];
       const ground = M.Bodies.rectangle(600, 610, 2600, 80, { isStatic: true, label: 'ground', friction: 0.8 });
       M.Composite.add(this.engine.world, ground);
@@ -58,15 +58,19 @@
       body.plugin = { w: object.w, h: object.h, material: object.material, hp: material.hp, maxHp: material.hp, objectType: object.type };
       this.blocks.push(body); M.Composite.add(this.engine.world, body); return body;
     }
+    createBirdBody(typeName, x, y, radius = BIRD_TYPES[typeName].radius) {
+      const M = this.M, type = BIRD_TYPES[typeName];
+      const body = M.Bodies.circle(x, y, radius, {
+        label: `bird:${typeName}`, density: type.density, restitution: 0.28, friction: 0.6, frictionAir: 0.0015
+      });
+      body.plugin = { birdType: typeName, radius };
+      return body;
+    }
     spawnBird() {
       const M = this.M;
       const queueIndex = this.totalShots - this.shots;
       this.currentBirdType = this.level.birds[queueIndex];
-      const type = BIRD_TYPES[this.currentBirdType];
-      this.bird = M.Bodies.circle(CONFIG.anchor.x, CONFIG.anchor.y, type.radius, {
-        label: `bird:${this.currentBirdType}`, density: type.density, restitution: 0.28, friction: 0.6, frictionAir: 0.0015
-      });
-      this.bird.plugin = { birdType: this.currentBirdType, radius: type.radius };
+      this.bird = this.createBirdBody(this.currentBirdType, CONFIG.anchor.x, CONFIG.anchor.y);
       M.Body.setStatic(this.bird, true);
       this.birds.push(this.bird); this.activeBirds = [this.bird]; M.Composite.add(this.engine.world, this.bird);
       this.trail = []; this.phase = 'ready'; this.flightTime = 0; this.quiet = 0; this.abilityUsed = false;
@@ -89,11 +93,28 @@
     activateAbility() {
       if (this.phase !== 'flying' || this.abilityUsed) return false;
       const ability = BIRD_TYPES[this.currentBirdType].ability;
-      if (ability !== 'boost') return false;
-      this.M.Body.setVelocity(this.bird, { x: this.bird.velocity.x * 1.8, y: this.bird.velocity.y * 1.8 });
+      if (!ability) return false;
+      if (ability === 'boost') this.M.Body.setVelocity(this.bird, { x: this.bird.velocity.x * 1.8, y: this.bird.velocity.y * 1.8 });
+      if (ability === 'split') {
+        const M = this.M, original = this.bird;
+        const speed = Math.hypot(original.velocity.x, original.velocity.y);
+        const baseAngle = Math.atan2(original.velocity.y, original.velocity.x);
+        const clones = [-Math.PI / 15, 0, Math.PI / 15].map(offset => {
+          const clone = this.createBirdBody('blue', original.position.x, original.position.y, 14);
+          M.Body.setVelocity(clone, { x: Math.cos(baseAngle + offset) * speed, y: Math.sin(baseAngle + offset) * speed });
+          M.Composite.add(this.engine.world, clone); return clone;
+        });
+        M.Composite.remove(this.engine.world, original);
+        this.birds = this.birds.filter(body => body !== original).concat(clones);
+        this.activeBirds = clones; this.bird = clones[1];
+      }
       this.abilityUsed = true;
       this.effects.push({ x: this.bird.position.x, y: this.bird.position.y, time: this.time, kind: 'ability', points: 0 });
       return true;
+    }
+    activeProjectilesMoving() {
+      const out = body => body.position.x < -80 || body.position.x > 1350 || body.position.y > 720;
+      return this.activeBirds.some(body => !out(body) && body.speed > 0.45);
     }
     damageBody(body, relativeSpeed, source) {
       if (!body || !body.plugin || !MATERIALS[body.plugin.material] || this.destroyed.has(body) || this.pending.has(body)) return false;
@@ -106,6 +127,36 @@
       if (body.plugin.hp <= 0) { this.pending.add(body); return true; }
       this.effects.push({ x: body.position.x, y: body.position.y, time: this.time, kind: 'crack', points: 0 });
       return false;
+    }
+    applyExplosionDamage(body, amount) {
+      if (!body || !body.plugin || !MATERIALS[body.plugin.material] || this.destroyed.has(body) || this.pending.has(body)) return;
+      body.plugin.hp -= amount;
+      if (body.plugin.hp <= 0) this.pending.add(body);
+      else this.effects.push({ x: body.position.x, y: body.position.y, time: this.time, kind: 'crack', points: 0 });
+    }
+    explodeTnt(body) {
+      if (!body || body.label !== 'tnt' || this.exploded.has(body) || this.destroyed.has(body)) return false;
+      const M = this.M, center = body.position;
+      this.exploded.add(body); this.pending.add(body);
+      this.effects.push({ x: center.x, y: center.y, time: this.time, kind: 'explosion', points: 0 });
+      for (const other of [...this.blocks]) {
+        if (other === body || this.destroyed.has(other)) continue;
+        const distance = Math.hypot(other.position.x - center.x, other.position.y - center.y);
+        if (distance <= 140) {
+          if (other.label === 'tnt') this.explodeTnt(other);
+          else this.applyExplosionDamage(other, 2);
+        }
+      }
+      for (const pig of this.targets) if (Math.hypot(pig.position.x - center.x, pig.position.y - center.y) <= 95) this.pending.add(pig);
+      for (const other of [...this.blocks, ...this.targets, ...this.activeBirds]) {
+        if (other === body || other.isStatic) continue;
+        const dx = other.position.x - center.x, dy = other.position.y - center.y;
+        const distance = Math.hypot(dx, dy) || 1;
+        if (distance > 140) continue;
+        const falloff = 1 - distance / 140;
+        M.Body.applyForce(other, other.position, { x: dx / distance * 0.02 * other.mass * falloff, y: dy / distance * 0.02 * other.mass * falloff });
+      }
+      return true;
     }
     handleCollisions(event) {
       if (this.phase !== 'flying') return;
@@ -121,6 +172,7 @@
       const M = this.M;
       for (const body of this.pending) {
         if (this.destroyed.has(body)) continue;
+        if (body.label === 'tnt' && !this.exploded.has(body)) this.explodeTnt(body);
         this.destroyed.add(body);
         const pig = body.label === 'pig';
         const points = pig ? 1000 : MATERIALS[body.plugin.material].score;
@@ -144,8 +196,7 @@
       }
       for (const pig of this.targets) if (pig.position.y > 700 || pig.position.x > 1280 || pig.position.x < -80) this.pending.add(pig);
       if (!this.targets.length) { this.score += this.shots * 500; this.phase = 'won'; return; }
-      const out = body => body.position.x < -80 || body.position.x > 1350 || body.position.y > 720;
-      const moving = [...this.targets, ...this.blocks, ...this.activeBirds.filter(body => !out(body))].some(body => body.speed > 0.45);
+      const moving = [...this.targets, ...this.blocks].some(body => body.speed > 0.45) || this.activeProjectilesMoving();
       this.quiet = moving ? 0 : this.quiet + delta;
       if ((this.flightTime > 1600 && this.quiet > 650) || this.flightTime > 10000) {
         if (this.shots > 0) this.spawnBird(); else this.phase = 'lost';

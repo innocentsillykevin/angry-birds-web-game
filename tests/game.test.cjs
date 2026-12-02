@@ -10,15 +10,15 @@ test('game provides a playable simulation', () => {
   assert.equal(typeof core.Game, 'function', 'Game simulation has not been implemented yet');
 });
 
-test('three distinct levels stay locked until the current level is won', () => {
+test('levels stay locked until the current level is won', () => {
   const game = new core.Game(Matter);
-  assert.equal(core.LEVELS.length, 3);
+  assert.ok(core.LEVELS.length >= 3);
   assert.equal(game.levelIndex, 0);
   assert.equal(game.nextLevel(), false);
   const layouts = new Set();
-  for (let level = 0; level < 3; level++) {
+  for (let level = 0; level < core.LEVELS.length; level++) {
     assert.equal(game.levelIndex, level);
-    assert.equal(game.targetCount, [3, 3, 4][level]);
+    assert.equal(game.targetCount, core.LEVELS[level].targets.length);
     assert.equal(game.targets.length, game.targetCount);
     assert.equal(game.totalShots, core.LEVELS[level].birds.length);
     assert.equal(game.phase, 'ready');
@@ -29,10 +29,10 @@ test('three distinct levels stay locked until the current level is won', () => {
     game.targets.forEach(target => game.pending.add(target));
     game.step(1000 / 60);
     assert.equal(game.phase, 'won');
-    assert.equal(game.nextLevel(), level < 2);
+    assert.equal(game.nextLevel(), level < core.LEVELS.length - 1);
   }
-  assert.equal(layouts.size, 3);
-  assert.equal(game.levelIndex, 2);
+  assert.equal(layouts.size, core.LEVELS.length);
+  assert.equal(game.levelIndex, core.LEVELS.length - 1);
   assert.equal(game.phase, 'won');
   game.restartCampaign();
   assert.equal(game.levelIndex, 0);

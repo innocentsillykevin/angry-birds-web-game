@@ -8,7 +8,8 @@
   const { Game, CONFIG: C, LEVELS, BIRD_TYPES, MATERIALS } = BirdGame;
   const game = new Game(Matter);
   let dragging = false, abilityTap = null, sound = false, audio, shownResult = false, last = 0, accumulator = 0;
-  let lastScore = 0, lastPhase = 'ready';
+  let lastScore = 0, lastPhase = 'ready', lastEffectTime = 0;
+  const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   const sky = document.createElement('canvas'); sky.width = C.width; sky.height = C.height;
   const s = sky.getContext('2d');
 
@@ -89,6 +90,7 @@
     if (h > w) { path(ctx, [[-3, -h / 2 + 9], [-3, h / 2 - 9]], null, '#bd8548', 1); ellipse(ctx, 2, 15, 3, 7, '#c28b4c'); }
     else { path(ctx, [[-w / 2 + 10, 0], [w / 2 - 10, 0]], null, '#bd8548', 1); ellipse(ctx, 20, 0, 7, 3, '#c28b4c'); }
     if (body.plugin.hp < body.plugin.maxHp) path(ctx, [[-w*.25,-h*.28],[0,0],[-w*.12,h*.3],[w*.24,h*.4]], null, palette[2], 2);
+    if (material === 'tnt') { ctx.fillStyle = '#fff4d2'; ctx.font = 'bold 15px ui-monospace,monospace'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('TNT', 0, 1); }
     ctx.restore();
   }
   function sling(front) {
@@ -113,6 +115,12 @@
     }
   }
   function render() {
+    ctx.save();
+    const blast = game.effects.find(e => e.kind === 'explosion' && game.time - e.time < 350);
+    if (blast && !reduceMotion) {
+      const strength = 1 - (game.time - blast.time) / 350;
+      ctx.translate(Math.sin(game.time * .09) * 7 * strength, Math.cos(game.time * .11) * 5 * strength);
+    }
     ctx.drawImage(sky, 0, 0);
     game.trail.forEach((p, i) => ellipse(ctx, p.x, p.y, 2.3, 2.3, `rgba(255,255,244,${.15 + i / game.trail.length * .5})`));
     trajectory(); sling(false); band(208);
@@ -124,12 +132,18 @@
     for (const e of game.effects) {
       const age = (game.time - e.time) / 1100;
       ctx.save(); ctx.globalAlpha = 1 - age;
-      for (let i = 0; i < 9; i++) {
-        const a = i * Math.PI * 2 / 9, distance = age * 65;
-        ellipse(ctx, e.x + Math.cos(a) * distance, e.y + Math.sin(a) * distance + age * age * 40, 3 * (1 - age), 3 * (1 - age), e.pig ? '#9cba56' : '#d99d50');
+      const colors = { pig: '#9cba56', glass: '#a9e5e8', wood: '#d99d50', stone: '#85918e', tnt: '#ef6b43', explosion: '#f19a32', ability: '#f5d75f', crack: '#735d4c' };
+      if (e.kind === 'explosion') {
+        ctx.strokeStyle = '#f3a53e'; ctx.lineWidth = 8 * (1 - age); ctx.beginPath(); ctx.arc(e.x, e.y, age * 140, 0, Math.PI * 2); ctx.stroke();
       }
-      ctx.fillStyle = '#32573b'; ctx.font = 'bold 23px system-ui'; ctx.textAlign = 'center'; ctx.fillText(`+${e.points}`, e.x, e.y - 30 - age * 45); ctx.restore();
+      for (let i = 0; i < (e.kind === 'explosion' ? 18 : 9); i++) {
+        const a = i * Math.PI * 2 / 9, distance = age * 65;
+        ellipse(ctx, e.x + Math.cos(a) * distance, e.y + Math.sin(a) * distance + age * age * 40, 3 * (1 - age), 3 * (1 - age), colors[e.kind] || '#d99d50');
+      }
+      if (e.points) { ctx.fillStyle = '#32573b'; ctx.font = 'bold 23px system-ui'; ctx.textAlign = 'center'; ctx.fillText(`+${e.points}`, e.x, e.y - 30 - age * 45); }
+      ctx.restore();
     }
+    ctx.restore();
   }
   function beep(frequency, duration = .12) {
     if (!sound) return;
@@ -157,6 +171,12 @@
     $('targets').textContent = `目标 ${game.targetCount - game.targets.length} / ${game.targetCount}`;
     $('aim-hint').style.opacity = game.shots === game.totalShots && game.phase === 'ready' && !dragging ? '1' : '0';
     if (game.score > lastScore) beep(460);
+    for (const effect of game.effects) if (effect.time > lastEffectTime) {
+      if (effect.kind === 'explosion') beep(110, .35);
+      else if (effect.kind === 'glass') beep(760, .1);
+      else if (effect.kind === 'ability') beep(game.currentBirdType === 'blue' ? 920 : 720, .16);
+      lastEffectTime = Math.max(lastEffectTime, effect.time);
+    }
     lastScore = game.score;
     if (game.phase !== lastPhase) {
       if (game.phase === 'flying') $('status').textContent = BIRD_TYPES[game.currentBirdType].ability ? '小鸟出发！轻点画面或按空格使用技能。' : '小鸟出发！等它落稳，下一只就会准备好。';
