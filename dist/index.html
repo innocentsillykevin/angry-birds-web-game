@@ -8,6 +8,7 @@
   <title>Angry Birds · 第 1 / 3 关</title>
   <link rel="stylesheet" href="style.css">
   <script defer src="vendor/matter.min.js"></script>
+  <script defer src="game-data.js"></script>
   <script defer src="game-core.js"></script>
   <script defer src="game.js"></script>
 </head>
@@ -22,7 +23,7 @@
     <section class="play-area" aria-label="弹弓游戏">
       <div class="game-hud">
         <div class="score"><span>本局得分</span><strong id="score">0</strong></div>
-        <div class="objectives"><span id="birds">剩余小鸟 3 / 3</span><span class="hud-divider"></span><span id="targets">目标 0 / 3</span></div>
+        <div class="objectives"><span id="birds">剩余小鸟 3 / 3</span><span id="bird-queue" class="bird-queue" aria-label="小鸟队列"></span><span class="hud-divider"></span><span id="targets">目标 0 / 3</span></div>
       </div>
       <canvas id="game" width="1200" height="660" tabindex="0" aria-label="弹弓游戏画面。拖住左侧小鸟向后拉，松手发射。也可以用方向键调整，空格发射。"></canvas>
       <div class="aim-hint" id="aim-hint"><span>按住小鸟，向左后方拉</span><small>拉得越远，飞得越远</small></div>
@@ -41,7 +42,7 @@
       <p id="status" role="status" aria-live="polite">三只小鸟，击中全部三个绿团子就能过关。</p>
       <div class="controls"><button id="help" class="text-button" type="button" aria-expanded="false" aria-controls="instructions">怎么玩</button><button id="restart" class="restart-button" type="button"><span aria-hidden="true">↻</span> 重新开始</button></div>
     </div>
-    <div id="instructions" class="instructions" hidden>鼠标或手指：按住弹弓上的小鸟，向左后方拖动，再松开发射。白色圆点是预计轨迹。拖回弹弓附近再松手可取消发射，不消耗小鸟。<br>键盘：点击游戏画面，用方向键调整拉伸位置，按空格发射。按 R 重新开始。</div>
+    <div id="instructions" class="instructions" hidden>鼠标或手指：按住弹弓上的小鸟，向左后方拖动，再松开发射。黄鸟飞行时，轻点画面可以加速一次。白色圆点是预计轨迹。拖回弹弓附近再松手可取消发射，不消耗小鸟。<br>键盘：点击游戏画面，用方向键调整，空格发射；飞行中再按空格使用技能。按 R 重新开始。</div>
     <footer><details><summary>边玩边学：这关是怎么做的？</summary><div class="learn"><p><strong>画面</strong>由 Canvas 画出来；<strong>下落与碰撞</strong>交给 Matter.js；<strong>发射、计分和过关</strong>由 JavaScript 控制。</p><p>第一个小实验：打开 <code>game-core.js</code>，找到 <code>birds: 3</code>，把 3 改成 5，保存后刷新网页，小鸟就变成五只了。</p><p>想让小鸟飞得更远？把 <code>power: 0.19</code> 改成 <code>power: 0.23</code>，再试一局。</p></div></details></footer>
   </main>
   <noscript>请在浏览器中启用 JavaScript 来玩这个小游戏。</noscript>

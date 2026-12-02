@@ -18,9 +18,9 @@ test('three distinct levels stay locked until the current level is won', () => {
   const layouts = new Set();
   for (let level = 0; level < 3; level++) {
     assert.equal(game.levelIndex, level);
-    assert.equal(game.targetCount, 3 + level);
+    assert.equal(game.targetCount, [3, 3, 4][level]);
     assert.equal(game.targets.length, game.targetCount);
-    assert.equal(game.totalShots, core.CONFIG.birds + level);
+    assert.equal(game.totalShots, core.LEVELS[level].birds.length);
     assert.equal(game.phase, 'ready');
     layouts.add(JSON.stringify(game.targets.map(b => b.position)));
     // Use the real scoring and victory transition after removing the targets.
@@ -53,8 +53,8 @@ test('retry keeps the current level and clears its score and physics state', () 
   assert.equal(game.nextLevel(), false);
   game.reset();
   assert.equal(game.levelIndex, 1);
-  assert.equal(game.targets.length, 4);
-  assert.equal(game.shots, 4);
+  assert.equal(game.targets.length, 3);
+  assert.equal(game.shots, 3);
   assert.equal(game.score, 0);
   assert.equal(game.phase, 'ready');
   assert.notEqual(game.engine, oldEngine);
@@ -65,9 +65,9 @@ test('retry keeps the current level and clears its score and physics state', () 
 
 test('every level is stable before launch and can be won through actual shots', () => {
   const solutions = [
-    [[145,433],[145,433],[155,455]],
-    [[146.94663252774612,439.26881412316123],[153,405]],
-    [[142.5222582130214,425.91783112558784],[157.41557330618224,457.5531988398905],[161.84109583560124,463.02585113348965]]
+    [[140,450],[140,470],[140,370]],
+    [[140,370,30]],
+    [[190,420,45],[140,470]]
   ];
   const game = new core.Game(Matter);
   for (let level = 0; level < 3; level++) {
@@ -75,10 +75,13 @@ test('every level is stable before launch and can be won through actual shots', 
     assert.equal(game.targets.length, game.targetCount);
     assert.equal(game.score, 0);
     assert.ok(game.targets.every(b => b.position.y < core.CONFIG.ground));
-    for (const [x, y] of solutions[level]) {
+    for (const [x, y, abilityFrame = -1] of solutions[level]) {
       game.aim(x, y);
       assert.equal(game.launch(), true);
-      for (let frame = 0; frame < 720 && game.phase === 'flying'; frame++) game.step(1000 / 60);
+      for (let frame = 0; frame < 720 && game.phase === 'flying'; frame++) {
+        if (frame === abilityFrame) game.activateAbility();
+        game.step(1000 / 60);
+      }
     }
     assert.equal(game.phase, 'won', `level ${level + 1} must be beatable`);
     assert.equal(game.targets.length, 0);
@@ -169,7 +172,7 @@ test('a well aimed shot reaches the structure and can defeat targets', () => {
 
 test('defeating the final target wins the round and prevents extra launches', () => {
   const game = new core.Game(Matter);
-  for (const [x, y] of [[145, 433], [145, 433], [155, 455]]) {
+  for (const [x, y] of [[140,450],[140,470],[140,370]]) {
     game.aim(x, y);
     assert.equal(game.launch(), true);
     for (let frame = 0; frame < 720 && game.phase === 'flying'; frame++) game.step(1000 / 60);

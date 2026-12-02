@@ -5,9 +5,9 @@
   const ctx = canvas.getContext('2d');
   const $ = id => document.getElementById(id);
   if (!window.Matter || !window.BirdGame) { $('status').textContent = '游戏文件没有加载完整，请保留 vendor 文件夹后重新打开。'; return; }
-  const { Game, CONFIG: C, LEVELS } = BirdGame;
+  const { Game, CONFIG: C, LEVELS, BIRD_TYPES, MATERIALS } = BirdGame;
   const game = new Game(Matter);
-  let dragging = false, sound = false, audio, shownResult = false, last = 0, accumulator = 0;
+  let dragging = false, abilityTap = null, sound = false, audio, shownResult = false, last = 0, accumulator = 0;
   let lastScore = 0, lastPhase = 'ready';
   const sky = document.createElement('canvas'); sky.width = C.width; sky.height = C.height;
   const s = sky.getContext('2d');
@@ -51,11 +51,13 @@
   }
   makeLandscape();
 
-  function bird(x, y, r, angle = 0, faded = false) {
+  function bird(x, y, r, type = 'red', angle = 0, faded = false) {
+    const colors = { red: ['#d84a3e','#b32e30'], yellow: ['#e9b93f','#d28d2d'], blue: ['#4f9fca','#2f749f'] };
+    const [bodyColor, crestColor] = colors[type] || colors.red;
     ctx.save(); ctx.translate(x, y); ctx.rotate(angle); ctx.globalAlpha = faded ? .45 : 1;
     path(ctx, [[-r + 3, 5], [-r - 15, -3], [-r - 13, 10], [-r + 2, 13]], '#573d35');
-    path(ctx, [[-5, -r + 4], [-12, -r - 10], [-1, -r - 6], [5, -r - 13], [10, -r + 5]], '#b32e30');
-    ellipse(ctx, 0, 0, r, r * .95, '#d84a3e');
+    path(ctx, [[-5, -r + 4], [-12, -r - 10], [-1, -r - 6], [5, -r - 13], [10, -r + 5]], crestColor);
+    ellipse(ctx, 0, 0, r, r * .95, bodyColor);
     ellipse(ctx, 2, r * .5, r * .67, r * .42, '#f7d5aa');
     ellipse(ctx, 7, -5, r * .34, r * .36, '#fffbed'); ellipse(ctx, 18, -5, r * .24, r * .31, '#fffbed');
     ellipse(ctx, 11, -4, 2.7, 4, '#303932'); ellipse(ctx, 20, -4, 2.4, 3.5, '#303932');
@@ -74,13 +76,19 @@
   }
   function block(body) {
     const { w, h } = body.plugin;
+    const material = body.plugin.material || 'wood';
+    const palette = {
+      glass: ['#78bdc6aa','#d9f2efcc','#4d9ea8'], wood: ['#b4763e','#dcaa63','#8c592f'],
+      stone: ['#6f7b78','#a7b0ac','#53615e'], tnt: ['#9d302d','#d95a49','#6e2525']
+    }[material];
     ctx.save(); ctx.translate(body.position.x, body.position.y); ctx.rotate(body.angle);
-    ctx.fillStyle = '#b4763e'; ctx.strokeStyle = '#8c592f'; ctx.lineWidth = 2;
+    ctx.fillStyle = palette[0]; ctx.strokeStyle = palette[2]; ctx.lineWidth = 2;
     ctx.beginPath(); ctx.roundRect(-w / 2, -h / 2, w, h, 2); ctx.fill(); ctx.stroke();
-    ctx.fillStyle = '#dcaa63'; ctx.fillRect(-w / 2 + 3, -h / 2 + 3, w - 6, h - 6);
-    ctx.strokeStyle = '#b97d42'; ctx.lineWidth = 1.5;
+    ctx.fillStyle = palette[1]; ctx.fillRect(-w / 2 + 3, -h / 2 + 3, w - 6, h - 6);
+    ctx.strokeStyle = palette[2]; ctx.lineWidth = 1.5;
     if (h > w) { path(ctx, [[-3, -h / 2 + 9], [-3, h / 2 - 9]], null, '#bd8548', 1); ellipse(ctx, 2, 15, 3, 7, '#c28b4c'); }
     else { path(ctx, [[-w / 2 + 10, 0], [w / 2 - 10, 0]], null, '#bd8548', 1); ellipse(ctx, 20, 0, 7, 3, '#c28b4c'); }
+    if (body.plugin.hp < body.plugin.maxHp) path(ctx, [[-w*.25,-h*.28],[0,0],[-w*.12,h*.3],[w*.24,h*.4]], null, palette[2], 2);
     ctx.restore();
   }
   function sling(front) {
@@ -110,8 +118,8 @@
     trajectory(); sling(false); band(208);
     for (const b of game.blocks) block(b);
     for (const p of game.targets) pig(p);
-    for (let i = 0; i < Math.max(0, game.shots - (game.phase === 'ready' ? 1 : 0)); i++) bird(87 + i * 55, 548, 20);
-    for (const b of game.birds) if (b.position.x > -70 && b.position.x < 1300 && b.position.y < 720) bird(b.position.x, b.position.y, 25, b.angle);
+    game.remainingBirdTypes.forEach((type, i) => bird(87 + i * 55, 548, 20, type));
+    for (const b of game.birds) if (b.position.x > -70 && b.position.x < 1300 && b.position.y < 720) bird(b.position.x, b.position.y, b.plugin.radius || 25, b.plugin.birdType, b.angle);
     band(251); sling(true);
     for (const e of game.effects) {
       const age = (game.time - e.time) / 1100;
@@ -141,13 +149,17 @@
     $('level-stamp').textContent = `${progress} · ${game.level.name}`;
     document.title = `Angry Birds · ${progress}`;
     $('score').textContent = game.score.toLocaleString('zh-CN');
-    $('birds').textContent = `剩余小鸟 ${game.shots} / ${game.totalShots}`;
+    const birdName = BIRD_TYPES[game.currentBirdType]?.name || '';
+    $('birds').textContent = `${game.phase === 'ready' || game.phase === 'flying' ? `当前 ${birdName} · ` : ''}剩余 ${game.shots} / ${game.totalShots}`;
+    const queue = (game.phase === 'ready' ? [game.currentBirdType, ...game.remainingBirdTypes] : game.remainingBirdTypes);
+    $('bird-queue').innerHTML = queue.map(type => `<span class="queue-dot" style="background:${BIRD_TYPES[type].color}" title="${BIRD_TYPES[type].name}"></span>`).join('');
+    $('bird-queue').setAttribute('aria-label', `小鸟队列：${queue.map(type => BIRD_TYPES[type].name).join('、') || '空'}`);
     $('targets').textContent = `目标 ${game.targetCount - game.targets.length} / ${game.targetCount}`;
     $('aim-hint').style.opacity = game.shots === game.totalShots && game.phase === 'ready' && !dragging ? '1' : '0';
     if (game.score > lastScore) beep(460);
     lastScore = game.score;
     if (game.phase !== lastPhase) {
-      if (game.phase === 'flying') $('status').textContent = '小鸟出发！等它落稳，下一只就会准备好。';
+      if (game.phase === 'flying') $('status').textContent = BIRD_TYPES[game.currentBirdType].ability ? '小鸟出发！轻点画面或按空格使用技能。' : '小鸟出发！等它落稳，下一只就会准备好。';
       else if (game.phase === 'ready') $('status').textContent = `再来一次！还有 ${game.targets.length} 个目标。试着调整拉伸角度。`;
       lastPhase = game.phase;
     }
@@ -185,25 +197,39 @@
     return { x: (event.clientX - r.left) * C.width / r.width, y: (event.clientY - r.top) * C.height / r.height };
   }
   canvas.addEventListener('pointerdown', event => {
-    if (game.phase !== 'ready' || (event.pointerType === 'mouse' && event.button !== 0)) return;
+    if (event.pointerType === 'mouse' && event.button !== 0) return;
+    if (game.phase === 'flying') {
+      abilityTap = { id: event.pointerId, x: event.clientX, y: event.clientY, started: performance.now(), moved: false };
+      return;
+    }
+    if (game.phase !== 'ready') return;
     const p = position(event);
     if (Math.hypot(p.x - game.bird.position.x, p.y - game.bird.position.y) > 80) return;
     event.preventDefault(); canvas.focus({ preventScroll: true }); dragging = true;
     canvas.setPointerCapture(event.pointerId); game.aim(p.x, p.y);
   });
-  canvas.addEventListener('pointermove', event => { if (dragging) { const p = position(event); game.aim(p.x, p.y); } });
+  canvas.addEventListener('pointermove', event => {
+    if (abilityTap && abilityTap.id === event.pointerId && Math.hypot(event.clientX - abilityTap.x, event.clientY - abilityTap.y) > 10) abilityTap.moved = true;
+    if (dragging) { const p = position(event); game.aim(p.x, p.y); }
+  });
   canvas.addEventListener('pointerup', event => {
+    if (abilityTap && abilityTap.id === event.pointerId) {
+      const tap = abilityTap; abilityTap = null;
+      if (!tap.moved && performance.now() - tap.started <= 300 && game.activateAbility()) beep(720, .16);
+      return;
+    }
     if (!dragging) return;
     const p = position(event); game.aim(p.x, p.y); dragging = false;
     if (game.launch()) beep(340, .2);
     if (canvas.hasPointerCapture(event.pointerId)) canvas.releasePointerCapture(event.pointerId);
   });
-  const cancel = () => { if (dragging) { dragging = false; game.aim(C.anchor.x, C.anchor.y); } };
+  const cancel = () => { abilityTap = null; if (dragging) { dragging = false; game.aim(C.anchor.x, C.anchor.y); } };
   canvas.addEventListener('pointercancel', cancel); canvas.addEventListener('lostpointercapture', cancel); window.addEventListener('blur', cancel);
   canvas.addEventListener('keydown', event => {
     if (event.key.toLowerCase() === 'r') { event.preventDefault(); restart(); return; }
     if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', ' '].includes(event.key)) return;
     event.preventDefault();
+    if (game.phase === 'flying' && event.key === ' ') { if (game.activateAbility()) beep(720, .16); return; }
     if (game.phase !== 'ready') return;
     if (event.key === ' ') { if (game.launch()) beep(340, .2); return; }
     const p = game.bird.position;
