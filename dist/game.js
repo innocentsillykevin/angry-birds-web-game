@@ -4,14 +4,17 @@
   const canvas = document.getElementById('game');
   const ctx = canvas.getContext('2d');
   const $ = id => document.getElementById(id);
-  if (!window.Matter || !window.BirdGame || !window.BirdProgress) { $('status').textContent = '游戏文件没有加载完整，请保留 dist 文件夹中的全部文件。'; return; }
+  if (!window.Matter || !window.BirdGame || !window.BirdProgress || !window.BirdGameInput) { $('status').textContent = '游戏文件没有加载完整，请保留 dist 文件夹中的全部文件。'; return; }
   const { Game, CONFIG: C, LEVELS, BIRD_TYPES, MATERIALS } = BirdGame;
-  const { createProgress, loadProgress, saveProgress, resetProgress, recordWin } = BirdProgress;
-  const loaded = loadProgress(window.localStorage);
-  let progress = loaded.progress, storageAvailable = loaded.available, storageWarningShown = false;
+  const { createProgress, getStorage, loadProgress, saveProgress, resetProgress, recordWin } = BirdProgress;
+  const { PointerTracker } = BirdGameInput;
+  const storage = getStorage(window);
+  const loaded = storage ? loadProgress(storage) : { progress: createProgress(), available: false };
+  let progress = loaded.progress, storageAvailable = loaded.available;
   const game = new Game(Matter);
-  let dragging = false, abilityTap = null, sound = false, audio, shownResult = false, last = 0, accumulator = 0;
-  let lastScore = 0, lastPhase = 'ready', lastEffectTime = 0, previousFocus = null;
+  const pointers = new PointerTracker();
+  let dragging = false, sound = false, audio, shownResult = false, last = 0, accumulator = 0;
+  let lastScore = 0, lastPhase = 'ready', heardEffects = new WeakSet(), previousFocus = null;
   const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   const sky = document.createElement('canvas'); sky.width = C.width; sky.height = C.height;
   const s = sky.getContext('2d');
@@ -171,26 +174,22 @@
     }).join('');
   }
   function showLevelSelect() {
-    previousFocus = document.activeElement; renderLevelGrid(); $('level-select').hidden = false;
+    previousFocus = document.activeElement; renderLevelGrid(); if (!$('level-select').open) $('level-select').showModal();
     const first = $('level-grid').querySelector('button:not(:disabled)'); if (first) first.focus({ preventScroll: true });
   }
   function hideLevelSelect() {
-    $('level-select').hidden = true;
+    if ($('level-select').open) $('level-select').close();
     (previousFocus && document.contains(previousFocus) ? previousFocus : canvas).focus({ preventScroll: true });
   }
   function persistProgress() {
-    if (!saveProgress(progress, window.localStorage)) storageAvailable = false;
-    if (!storageAvailable && !storageWarningShown) {
-      storageWarningShown = true;
-      $('status').textContent = '浏览器阻止了进度保存；本次仍可正常游玩，但刷新后进度会消失。';
-    }
+    if (!saveProgress(progress, storage)) storageAvailable = false;
   }
   function updateUI() {
-    const progress = `第 ${game.levelIndex + 1} / ${LEVELS.length} 关`;
-    $('level-progress').textContent = progress;
+    const levelLabel = `第 ${game.levelIndex + 1} / ${LEVELS.length} 关`;
+    $('level-progress').textContent = levelLabel;
     $('level-name').textContent = game.level.name;
-    $('level-stamp').textContent = `${progress} · ${game.level.name}`;
-    document.title = `Angry Birds · ${progress}`;
+    $('level-stamp').textContent = `${levelLabel} · ${game.level.name}`;
+    document.title = `Angry Birds · ${levelLabel}`;
     $('score').textContent = game.score.toLocaleString('zh-CN');
     const birdName = BIRD_TYPES[game.currentBirdType]?.name || '';
     $('birds').textContent = `${game.phase === 'ready' || game.phase === 'flying' ? `当前 ${birdName} · ` : ''}剩余 ${game.shots} / ${game.totalShots}`;
@@ -200,11 +199,11 @@
     $('targets').textContent = `目标 ${game.targetCount - game.targets.length} / ${game.targetCount}`;
     $('aim-hint').style.opacity = game.shots === game.totalShots && game.phase === 'ready' && !dragging ? '1' : '0';
     if (game.score > lastScore) beep(460);
-    for (const effect of game.effects) if (effect.time > lastEffectTime) {
+    for (const effect of game.effects) if (!heardEffects.has(effect)) {
       if (effect.kind === 'explosion') beep(110, .35);
       else if (effect.kind === 'glass') beep(760, .1);
       else if (effect.kind === 'ability') beep(game.currentBirdType === 'blue' ? 920 : 720, .16);
-      lastEffectTime = Math.max(lastEffectTime, effect.time);
+      heardEffects.add(effect);
     }
     lastScore = game.score;
     if (game.phase !== lastPhase) {
@@ -224,16 +223,17 @@
       $('result-description').textContent = complete ? `${points}。九个关卡全部完成，所有关卡都可以重新挑战！` : won ? `${points}，获得 ${stars} 星。下一关：${LEVELS[game.levelIndex + 1].name}。` : `${points}。往左后方拉，试试不同的高度。`;
       $('play-again').textContent = complete ? '查看全部关卡' : won ? '下一关 →' : '重试本关';
       $('status').textContent = complete ? '九关全部通关！可以从关卡选择中刷新最高分。' : won ? `过关啦，获得 ${stars} 星！` : '这一关结束了，点击“重试本关”再挑战。';
+      if (won && !storageAvailable) $('status').textContent += ' 浏览器未保存本次进度，刷新后会消失。';
       $('result').hidden = false; $('play-again').focus({ preventScroll: true });
       if (won) beep(880, .4);
     }
   }
   function prepareLevel() {
     dragging = false; shownResult = false; lastScore = 0; lastPhase = 'ready';
-    last = 0; accumulator = 0;
+    last = 0; accumulator = 0; heardEffects = new WeakSet(); pointers.cancelDrag(); pointers.cancelTap();
     $('result').hidden = true;
     $('status').textContent = `第 ${game.levelIndex + 1} 关：${game.level.tutorial}`;
-    canvas.focus({ preventScroll: true }); updateUI(); render();
+    if (!$('level-select').open) canvas.focus({ preventScroll: true }); updateUI(); render();
   }
   function restart() { game.reset(); prepareLevel(); }
   function continueGame() {
@@ -250,31 +250,38 @@
   canvas.addEventListener('pointerdown', event => {
     if (event.pointerType === 'mouse' && event.button !== 0) return;
     if (game.phase === 'flying') {
-      abilityTap = { id: event.pointerId, x: event.clientX, y: event.clientY, started: performance.now(), moved: false };
+      pointers.startTap(event, performance.now());
       return;
     }
     if (game.phase !== 'ready') return;
     const p = position(event);
     if (Math.hypot(p.x - game.bird.position.x, p.y - game.bird.position.y) > 80) return;
+    if (!pointers.startDrag(event.pointerId)) return;
     event.preventDefault(); canvas.focus({ preventScroll: true }); dragging = true;
     canvas.setPointerCapture(event.pointerId); game.aim(p.x, p.y);
   });
   canvas.addEventListener('pointermove', event => {
-    if (abilityTap && abilityTap.id === event.pointerId && Math.hypot(event.clientX - abilityTap.x, event.clientY - abilityTap.y) > 10) abilityTap.moved = true;
-    if (dragging) { const p = position(event); game.aim(p.x, p.y); }
+    pointers.moveTap(event);
+    if (dragging && pointers.ownsDrag(event.pointerId)) { const p = position(event); game.aim(p.x, p.y); }
   });
   canvas.addEventListener('pointerup', event => {
-    if (abilityTap && abilityTap.id === event.pointerId) {
-      const tap = abilityTap; abilityTap = null;
-      if (!tap.moved && performance.now() - tap.started <= 300 && game.activateAbility()) beep(720, .16);
+    if (pointers.finishTap(event, performance.now())) {
+      if (game.activateAbility()) beep(720, .16);
       return;
     }
-    if (!dragging) return;
+    if (!dragging || !pointers.ownsDrag(event.pointerId)) return;
     const p = position(event); game.aim(p.x, p.y); dragging = false;
+    pointers.finishDrag(event.pointerId);
     if (game.launch()) beep(340, .2);
     if (canvas.hasPointerCapture(event.pointerId)) canvas.releasePointerCapture(event.pointerId);
   });
-  const cancel = () => { abilityTap = null; if (dragging) { dragging = false; game.aim(C.anchor.x, C.anchor.y); } };
+  const cancel = event => {
+    const pointerId = event && Number.isInteger(event.pointerId) ? event.pointerId : undefined;
+    pointers.cancelTap(pointerId);
+    if (dragging && (pointerId === undefined || pointers.ownsDrag(pointerId))) {
+      pointers.cancelDrag(pointerId); dragging = false; game.aim(C.anchor.x, C.anchor.y);
+    }
+  };
   canvas.addEventListener('pointercancel', cancel); canvas.addEventListener('lostpointercapture', cancel); window.addEventListener('blur', cancel);
   canvas.addEventListener('keydown', event => {
     if (event.key.toLowerCase() === 'r') { event.preventDefault(); restart(); return; }
@@ -297,16 +304,16 @@
   });
   $('reset-progress').addEventListener('click', () => {
     if (!window.confirm('确定要清除所有解锁关卡、最高分和星级吗？')) return;
-    progress = createProgress(); storageAvailable = resetProgress(window.localStorage); game.loadLevel(0);
+    progress = createProgress(); storageAvailable = resetProgress(storage); game.loadLevel(0);
     renderLevelGrid(); prepareLevel();
     $('status').textContent = storageAvailable ? '进度已重置，现在从第一关重新开始。' : '进度已在本次游戏中重置，但浏览器存储不可用。';
   });
   $('sound').addEventListener('click', () => { sound = !sound; $('sound').textContent = `声音：${sound ? '开' : '关'}`; $('sound').setAttribute('aria-pressed', String(sound)); if (sound) beep(600); });
   $('help').addEventListener('click', () => { const open = $('instructions').hidden; $('instructions').hidden = !open; $('help').setAttribute('aria-expanded', String(open)); });
-  document.addEventListener('keydown', event => { if (event.key === 'Escape' && !$('level-select').hidden) { event.preventDefault(); hideLevelSelect(); } });
+  document.addEventListener('keydown', event => { if (event.key === 'Escape' && $('level-select').open) { event.preventDefault(); hideLevelSelect(); } });
   document.addEventListener('visibilitychange', () => { last = 0; accumulator = 0; cancel(); });
   function frame(timestamp) {
-    if (!$('level-select').hidden) { last = timestamp; render(); updateUI(); requestAnimationFrame(frame); return; }
+    if ($('level-select').open) { last = timestamp; render(); updateUI(); requestAnimationFrame(frame); return; }
     if (!last) last = timestamp;
     accumulator += Math.min(timestamp - last, 50); last = timestamp;
     while (accumulator >= 1000 / 60) { game.step(1000 / 60); accumulator -= 1000 / 60; }

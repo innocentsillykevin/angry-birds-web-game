@@ -163,7 +163,7 @@ test('progress unlocks forward and keeps only better score and stars', () => {
 });
 
 test('progress recovers from corrupt data and storage failures', () => {
-  const { STORAGE_KEY, createProgress, loadProgress, saveProgress, resetProgress } = require('../dist/progress.js');
+  const { STORAGE_KEY, createProgress, getStorage, loadProgress, saveProgress, resetProgress } = require('../dist/progress.js');
   const values = new Map([[STORAGE_KEY, '{broken']]);
   const storage = { getItem: key => values.get(key) ?? null, setItem: (key, value) => values.set(key, value), removeItem: key => values.delete(key) };
   assert.deepEqual(loadProgress(storage), { progress: createProgress(), available: true });
@@ -176,6 +176,8 @@ test('progress recovers from corrupt data and storage failures', () => {
   assert.deepEqual(loadProgress(broken), { progress: createProgress(), available: false });
   assert.equal(saveProgress(progress, broken), false);
   assert.equal(resetProgress(broken), false);
+  const host = {}; Object.defineProperty(host, 'localStorage', { get() { throw new Error('SecurityError'); } });
+  assert.equal(getStorage(host), null);
 });
 
 test('winning calculates one to three stars from unused birds', () => {
@@ -196,6 +198,25 @@ test('level picker markup loads progress before the game and exposes accessible 
   assert.match(html, /id="choose-level"/);
   assert.match(html, /id="reset-progress"/);
   assert.match(html, /aria-live="polite"/);
+  assert.match(html, /<dialog[^>]+id="level-select"/);
+});
+
+test('browser entry does not shadow the saved progress object', () => {
+  const source = fs.readFileSync(path.join(__dirname, '../dist/game.js'), 'utf8');
+  assert.doesNotMatch(source, /const progress = `第/);
+});
+
+test('moving blue projectiles prevent the ten-second watchdog from advancing', () => {
+  const { Game } = require('../dist/game-core.js');
+  const game = new Game(Matter, { levelIndex: 4 });
+  game.aim(145, 433); game.launch(); game.activateAbility();
+  game.flightTime = 10001; game.quiet = 0;
+  game.activeBirds.forEach((bird, index) => {
+    Matter.Body.setPosition(bird, { x: 350 + index * 25, y: 250 });
+    Matter.Body.setVelocity(bird, { x: 16 + index, y: 0 });
+  });
+  game.step(1000 / 60);
+  assert.equal(game.phase, 'flying');
 });
 
 test('all nine levels stay stable for five seconds and have a real winning solution', () => {

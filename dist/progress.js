@@ -3,6 +3,7 @@
   'use strict';
   const STORAGE_KEY = 'angry-birds-progress-v1';
   const createProgress = () => ({ version: 1, unlockedLevel: 0, best: {} });
+  function getStorage(host) { try { return host.localStorage; } catch { return null; } }
   const validBest = best => best && typeof best === 'object' && !Array.isArray(best);
   function sanitizeProgress(value) {
     if (!value || value.version !== 1 || !Number.isInteger(value.unlockedLevel) || value.unlockedLevel < 0 || !validBest(value.best)) return createProgress();
@@ -36,7 +37,7 @@
     next.unlockedLevel = Math.max(next.unlockedLevel, Math.min(totalLevels - 1, levelIndex + 1));
     return next;
   }
-  const api = { STORAGE_KEY, createProgress, sanitizeProgress, loadProgress, saveProgress, resetProgress, recordWin };
+  const api = { STORAGE_KEY, createProgress, getStorage, sanitizeProgress, loadProgress, saveProgress, resetProgress, recordWin };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.BirdProgress = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

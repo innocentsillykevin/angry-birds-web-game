@@ -204,7 +204,7 @@
       if (!this.targets.length) { this.score += this.shots * 500; this.phase = 'won'; return; }
       const moving = [...this.targets, ...this.blocks].some(body => body.speed > 0.45) || this.activeProjectilesMoving();
       this.quiet = moving ? 0 : this.quiet + delta;
-      if ((this.flightTime > 1600 && this.quiet > 650) || this.flightTime > 10000) {
+      if ((this.flightTime > 1600 && this.quiet > 650) || (this.flightTime > 10000 && !this.activeProjectilesMoving())) {
         if (this.shots > 0) this.spawnBird(); else this.phase = 'lost';
       }
     }
